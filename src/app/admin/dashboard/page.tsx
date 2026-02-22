@@ -1,3 +1,5 @@
+"use client";
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { applications, dashboardStats, applicationsByMonth, applicationStatusDistribution } from "@/lib/data";
 import { CheckCircle, FileText, Loader, Search, Users } from "lucide-react";

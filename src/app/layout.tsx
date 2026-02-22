@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
-import { Chatbot } from '@/components/chatbot';
 
 export const metadata: Metadata = {
-  title: 'Purple Gate Admissions Portal',
-  description: 'Apply for admission through the Purple Gate Admissions Portal.',
+  title: 'Khayal Ki University Application Form',
+  description: 'Submit your Khayal Ki University application form.',
 };
 
 export default function RootLayout({
@@ -23,7 +22,6 @@ export default function RootLayout({
       <body className="font-body antialiased">
         {children}
         <Toaster />
-        <Chatbot />
       </body>
     </html>
   );

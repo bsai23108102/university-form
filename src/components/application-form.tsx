@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Check, Loader, UploadCloud } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,36 +13,38 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Badge } from "./ui/badge";
+import { submitApplication } from "@/app/actions";
 
-const personalInfoSchema = z.object({
-  fullName: z.string().min(3, "Full name is required"),
-  email: z.string().email("Invalid email address"),
+const formSchema = z.object({
+  firstName: z.string().min(2, "First name is required"),
+  lastName: z.string().min(2, "Last name is required"),
+  fatherName: z.string().min(2, "Father name is required"),
+  cnic: z.string().regex(/^\d{5}-\d{7}-\d{1}$/, "Format: XXXXX-XXXXXXX-X"),
+  dateOfBirth: z.string().min(1, "Date of birth is required"),
+  gender: z.string().min(1, "Gender is required"),
+  email: z.string().email("Invalid email"),
   phone: z.string().min(10, "Invalid phone number"),
-  cnic: z.string().regex(/^\d{5}-\d{7}-\d{1}$/, "CNIC must be in XXXXX-XXXXXXX-X format"),
+  address: z.string().min(5, "Address is required"),
+  city: z.string().min(2, "City is required"),
+  qualification: z.string().min(1, "Qualification is required"),
+  boardInstitute: z.string().min(2, "Board / Institute is required"),
+  passingYear: z.coerce.number().min(2000).max(2030, "Invalid year"),
+  obtainedMarks: z.coerce.number().min(1, "Obtained marks required"),
+  faculty: z.string().min(1, "Faculty is required"),
+  program: z.string().min(1, "Program is required"),
+  signatureName: z.string().min(2, "Signature name is required"),
+  signatureDate: z.string().min(1, "Date is required"),
+  declarationAgreed: z.literal(true, { errorMap: () => ({ message: "You must agree" }) }),
 });
-
-const programInfoSchema = z.object({
-  program: z.string().min(1, "Please select a program"),
-  previousInstitution: z.string().min(3, "Previous institution is required"),
-  gpa: z.coerce.number().min(2.0, "GPA must be at least 2.0").max(4.0, "GPA cannot exceed 4.0"),
-});
-
-const documentsSchema = z.object({
-  transcript: z.any().refine((file) => file, "Transcript is required."),
-  cnicCopy: z.any().refine((file) => file, "CNIC copy is required."),
-});
-
-const formSchema = personalInfoSchema.merge(programInfoSchema).merge(documentsSchema);
 
 type FormData = z.infer<typeof formSchema>;
 
 const steps = [
-  { id: 1, name: "Personal Information", fields: ["fullName", "email", "phone", "cnic"] },
-  { id: 2, name: "Program Information", fields: ["program", "previousInstitution", "gpa"] },
-  { id: 3, name: "Document Upload", fields: ["transcript", "cnicCopy"] },
-  { id: 4, name: "Review & Submit" },
+  { id: 1, name: "Personal Information", fields: ["firstName", "lastName", "fatherName", "cnic", "dateOfBirth", "gender", "email", "phone", "address", "city"] },
+  { id: 2, name: "Academic & Program", fields: ["qualification", "boardInstitute", "passingYear", "obtainedMarks", "faculty", "program"] },
+  { id: 3, name: "Review & Submit", fields: ["signatureName", "signatureDate", "declarationAgreed"] },
 ];
 
 export function ApplicationForm() {
@@ -51,206 +53,168 @@ export function ApplicationForm() {
   const { toast } = useToast();
 
   const form = useForm<FormData>({
-    resolver: zodResolver(currentStep === 0 ? personalInfoSchema : currentStep === 1 ? programInfoSchema : documentsSchema),
+    resolver: zodResolver(formSchema),
     mode: "onChange",
+    defaultValues: {
+      firstName: "", lastName: "", fatherName: "", cnic: "", dateOfBirth: "", gender: "", email: "", phone: "", address: "", city: "",
+      qualification: "", boardInstitute: "", passingYear: undefined, obtainedMarks: undefined,
+      faculty: "", program: "",
+      signatureName: "", signatureDate: new Date().toISOString().split("T")[0], declarationAgreed: undefined,
+    },
   });
 
-  const { watch, trigger, getValues } = form;
-  const watchedFiles = watch(["transcript", "cnicCopy"]);
+  const { trigger, getValues } = form;
 
   const nextStep = async () => {
     const fields = steps[currentStep].fields;
-    const output = await trigger(fields as (keyof FormData)[], { shouldFocus: true });
-    if (!output) return;
-
-    if (currentStep < steps.length - 1) {
-      setCurrentStep(currentStep + 1);
+    if (fields) {
+      const ok = await trigger(fields as (keyof FormData)[], { shouldFocus: true });
+      if (!ok) return;
     }
+    if (currentStep < steps.length - 1) setCurrentStep(currentStep + 1);
   };
 
-  const prevStep = () => {
-    if (currentStep > 0) {
-      setCurrentStep(currentStep - 1);
-    }
-  };
+  const prevStep = () => { if (currentStep > 0) setCurrentStep(currentStep - 1); };
 
   const onSubmit = async (data: FormData) => {
     setIsSubmitting(true);
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    const result = await submitApplication(data);
     setIsSubmitting(false);
-    setCurrentStep(currentStep + 1);
-    toast({
-      title: "Application Submitted!",
-      description: "Your application ID is APP006. You will be notified of updates via email.",
-      variant: 'default',
-    });
+    if (!result.success) {
+      toast({ title: "Submission Failed", description: result.error, variant: "destructive" });
+      return;
+    }
+    setCurrentStep(steps.length);
+    toast({ title: "Application Submitted!", description: `Your ID: ${result.applicationId}`, variant: "default" });
   };
-  
+
   const progress = ((currentStep + 1) / (steps.length + 1)) * 100;
-  
+
   if (currentStep === steps.length) {
     return (
-        <Card className="mt-8 shadow-soft-purple">
-            <CardContent className="p-8 text-center">
-                <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}>
-                    <Check className="mx-auto h-16 w-16 rounded-full bg-green-100 p-3 text-green-600" />
-                    <h2 className="mt-6 font-headline text-2xl font-bold text-primary">Application Submitted Successfully!</h2>
-                    <p className="mt-2 text-muted-foreground">Your Application ID is <span className="font-bold text-foreground">APP006</span>.</p>
-                    <p className="mt-1 text-muted-foreground">We've sent a confirmation to your email. You can track your application status using your ID.</p>
-                    <Button onClick={() => setCurrentStep(0)} className="mt-6">Submit Another Application</Button>
-                </motion.div>
-            </CardContent>
-        </Card>
-    )
+      <Card className="mt-8 shadow-soft-purple">
+        <CardContent className="p-8 text-center">
+          <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}>
+            <Check className="mx-auto h-16 w-16 rounded-full bg-green-100 p-3 text-green-600" />
+            <h2 className="mt-6 font-headline text-2xl font-bold text-primary">Application Submitted!</h2>
+            <p className="mt-2 text-muted-foreground">You will be notified via email.</p>
+            <Button onClick={() => { form.reset(); setCurrentStep(0); }} className="mt-6">Submit Another</Button>
+          </motion.div>
+        </CardContent>
+      </Card>
+    );
   }
+
+  const renderTextField = ({ name, label, placeholder, type = "text", cls }: { name: keyof FormData; label: string; placeholder?: string; type?: string; cls?: string }) => (
+    <FormField name={name} control={form.control} render={({ field }) => (
+      <FormItem className={cls}>
+        <FormLabel>{label}</FormLabel>
+        <FormControl>
+          <Input
+            type={type}
+            placeholder={placeholder}
+            name={field.name}
+            ref={field.ref}
+            onBlur={field.onBlur}
+            value={(field.value as string | number) ?? ""}
+            onChange={field.onChange}
+          />
+        </FormControl>
+        <FormMessage />
+      </FormItem>
+    )} />
+  );
+
+  const renderSelectField = ({ name, label, ph, opts, cls }: { name: keyof FormData; label: string; ph: string; opts: { v: string; l: string }[]; cls?: string }) => (
+    <FormField name={name} control={form.control} render={({ field }) => (
+      <FormItem className={cls}>
+        <FormLabel>{label}</FormLabel>
+        <Select onValueChange={field.onChange} value={(field.value as string) ?? ""}>
+          <FormControl><SelectTrigger><SelectValue placeholder={ph} /></SelectTrigger></FormControl>
+          <SelectContent>{opts.map(o => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
+        </Select>
+        <FormMessage />
+      </FormItem>
+    )} />
+  );
 
   return (
     <Card className="mt-8 shadow-soft-purple">
       <CardContent className="p-4 md:p-8">
         <div className="mb-8 space-y-4">
-            <h3 className="text-center font-headline text-lg text-primary">{`Step ${steps[currentStep].id}: ${steps[currentStep].name}`}</h3>
-            <Progress value={progress} className="w-full" />
+          <h3 className="text-center font-headline text-lg text-primary">{`Step ${steps[currentStep].id}: ${steps[currentStep].name}`}</h3>
+          <Progress value={progress} className="w-full" />
         </div>
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
             <AnimatePresence mode="wait">
-              <motion.div
-                key={currentStep}
-                initial={{ opacity: 0, x: 50 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -50 }}
-                transition={{ duration: 0.3 }}
-              >
+              <motion.div key={currentStep} initial={{ opacity: 0, x: 50 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -50 }} transition={{ duration: 0.3 }}>
+
                 {currentStep === 0 && (
                   <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                    <FormField name="fullName" control={form.control} render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Full Name</FormLabel>
-                        <FormControl><Input placeholder="John Doe" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <FormField name="email" control={form.control} render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Email Address</FormLabel>
-                          <FormControl><Input placeholder="john.doe@example.com" {...field} /></FormControl>
-                          <FormMessage />
-                        </FormItem>
-                    )} />
-                    <FormField name="phone" control={form.control} render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Phone Number</FormLabel>
-                          <FormControl><Input placeholder="0300-1234567" {...field} /></FormControl>
-                          <FormMessage />
-                        </FormItem>
-                    )} />
-                    <FormField name="cnic" control={form.control} render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>CNIC</FormLabel>
-                          <FormControl><Input placeholder="XXXXX-XXXXXXX-X" {...field} /></FormControl>
-                          <FormMessage />
-                        </FormItem>
-                    )} />
+                    {renderTextField({ name: "firstName", label: "First Name", placeholder: "Ahmed" })}
+                    {renderTextField({ name: "lastName", label: "Last Name", placeholder: "Khan" })}
+                    {renderTextField({ name: "fatherName", label: "Father Name", placeholder: "Muhammad Khan" })}
+                    {renderTextField({ name: "cnic", label: "CNIC", placeholder: "34101-1234567-1" })}
+                    {renderTextField({ name: "dateOfBirth", label: "Date of Birth", type: "date" })}
+                    {renderSelectField({ name: "gender", label: "Gender", ph: "Select", opts: [{ v: "Male", l: "Male" }, { v: "Female", l: "Female" }, { v: "Other", l: "Other" }] })}
+                    {renderTextField({ name: "email", label: "Email", placeholder: "ahmed@example.com" })}
+                    {renderTextField({ name: "phone", label: "Phone", placeholder: "0300-1234567" })}
+                    {renderTextField({ name: "address", label: "Address", placeholder: "House # 12, Street 5", cls: "md:col-span-2" })}
+                    {renderTextField({ name: "city", label: "City", placeholder: "Lahore" })}
                   </div>
                 )}
 
                 {currentStep === 1 && (
                   <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                    <FormField name="program" control={form.control} render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Program of Interest</FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                <FormControl><SelectTrigger><SelectValue placeholder="Select a program" /></SelectTrigger></FormControl>
-                                <SelectContent>
-                                <SelectItem value="cs">Computer Science</SelectItem>
-                                <SelectItem value="ba">Business Administration</SelectItem>
-                                <SelectItem value="ee">Electrical Engineering</SelectItem>
-                                <SelectItem value="ds">Data Science</SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <FormMessage />
-                        </FormItem>
-                    )} />
-                    <FormField name="previousInstitution" control={form.control} render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Previous Institution</FormLabel>
-                          <FormControl><Input placeholder="e.g. University of Example" {...field} /></FormControl>
-                          <FormMessage />
-                        </FormItem>
-                    )} />
-                    <FormField name="gpa" control={form.control} render={({ field }) => (
-                        <FormItem className="md:col-span-2">
-                          <FormLabel>Last GPA</FormLabel>
-                          <FormControl><Input type="number" step="0.01" min="2.0" max="4.0" placeholder="e.g. 3.5" {...field} /></FormControl>
-                          <FormMessage />
-                        </FormItem>
-                    )} />
+                    {renderSelectField({ name: "qualification", label: "Qualification", ph: "Select", opts: [
+                      { v: "Matric", l: "Matric" }, { v: "Intermediate", l: "Intermediate" },
+                      { v: "A-Levels", l: "A-Levels" }, { v: "Bachelor", l: "Bachelor" }, { v: "Other", l: "Other" },
+                    ] })}
+                    {renderTextField({ name: "boardInstitute", label: "Board / Institute", placeholder: "BISE Lahore" })}
+                    {renderTextField({ name: "passingYear", label: "Passing Year", type: "number", placeholder: "2024" })}
+                    {renderTextField({ name: "obtainedMarks", label: "Obtained Marks", type: "number", placeholder: "980" })}
+                    {renderSelectField({ name: "faculty", label: "Faculty", ph: "Select", opts: [
+                      { v: "Science", l: "Science" }, { v: "Arts", l: "Arts" },
+                      { v: "Commerce", l: "Commerce" }, { v: "Engineering", l: "Engineering" }, { v: "IT", l: "Information Technology" },
+                    ] })}
+                    {renderSelectField({ name: "program", label: "Program", ph: "Select", opts: [
+                      { v: "CS", l: "Computer Science" }, { v: "BA", l: "Business Administration" },
+                      { v: "EE", l: "Electrical Engineering" }, { v: "DS", l: "Data Science" },
+                      { v: "SE", l: "Software Engineering" }, { v: "Other", l: "Other" },
+                    ] })}
                   </div>
                 )}
-                
-                {currentStep === 2 && (
-                    <div className="space-y-6">
-                        {(['transcript', 'cnicCopy'] as const).map((docType) => (
-                        <FormField
-                            key={docType}
-                            control={form.control}
-                            name={docType}
-                            render={({ field: { onChange, ...rest } }) => (
-                            <FormItem>
-                                <FormLabel className="capitalize">{docType.replace(/([A-Z])/g, ' $1')}</FormLabel>
-                                <FormControl>
-                                    <label className="flex w-full cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-muted/50 p-6 text-center hover:bg-muted/80">
-                                        <UploadCloud className="h-10 w-10 text-muted-foreground" />
-                                        <p className="mt-2 text-sm text-muted-foreground">
-                                            {getValues(docType)
-                                                ? <span className="font-semibold text-green-600">{(getValues(docType) as File).name} uploaded!</span>
-                                                : "Click to upload or drag and drop"}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">PDF, PNG, JPG (MAX. 5MB)</p>
-                                        <Input
-                                            type="file"
-                                            className="hidden"
-                                            onChange={(e) => onChange(e.target.files ? e.target.files[0] : null)}
-                                            {...rest}
-                                        />
-                                    </label>
-                                </FormControl>
-                                <FormMessage />
-                            </FormItem>
-                            )}
-                        />
-                        ))}
-                    </div>
-                )}
 
-                {currentStep === 3 && (
+                {currentStep === 2 && (
                   <div className="space-y-6">
-                    <h3 className="font-headline text-xl font-bold text-primary">Review Your Application</h3>
-                    <div>
-                        <h4 className="font-semibold mb-2 border-b pb-1">Personal Information</h4>
+                    <h3 className="font-headline text-xl font-bold text-primary">Review & Declaration</h3>
+                    {([
+                      { t: "Personal", rows: [["First Name", getValues("firstName")], ["Last Name", getValues("lastName")], ["Father", getValues("fatherName")], ["CNIC", getValues("cnic")], ["DOB", getValues("dateOfBirth")], ["Gender", getValues("gender")], ["Email", getValues("email")], ["Phone", getValues("phone")], ["Address", getValues("address")], ["City", getValues("city")]] },
+                      { t: "Academic & Program", rows: [["Qualification", getValues("qualification")], ["Board", getValues("boardInstitute")], ["Year", getValues("passingYear")], ["Marks", getValues("obtainedMarks")], ["Faculty", getValues("faculty")], ["Program", getValues("program")]] },
+                    ] as { t: string; rows: [string, unknown][] }[]).map(s => (
+                      <div key={s.t}>
+                        <h4 className="font-semibold mb-2 border-b pb-1">{s.t}</h4>
                         <div className="grid grid-cols-2 gap-2 text-sm">
-                            <p className="text-muted-foreground">Full Name:</p><p className="font-medium">{getValues("fullName")}</p>
-                            <p className="text-muted-foreground">Email:</p><p className="font-medium">{getValues("email")}</p>
-                            <p className="text-muted-foreground">Phone:</p><p className="font-medium">{getValues("phone")}</p>
-                            <p className="text-muted-foreground">CNIC:</p><p className="font-medium">{getValues("cnic")}</p>
+                          {s.rows.filter(r => r[1]).map(([l, v]) => (
+                            <div key={l} className="contents"><p className="text-muted-foreground">{l}:</p><p className="font-medium">{String(v)}</p></div>
+                          ))}
                         </div>
-                    </div>
-                    <div>
-                        <h4 className="font-semibold mb-2 border-b pb-1">Program Information</h4>
-                         <div className="grid grid-cols-2 gap-2 text-sm">
-                            <p className="text-muted-foreground">Program:</p><p className="font-medium capitalize">{getValues("program")}</p>
-                            <p className="text-muted-foreground">Previous Institution:</p><p className="font-medium">{getValues("previousInstitution")}</p>
-                            <p className="text-muted-foreground">GPA:</p><p className="font-medium">{getValues("gpa")}</p>
-                        </div>
-                    </div>
-                     <div>
-                        <h4 className="font-semibold mb-2 border-b pb-1">Documents</h4>
-                         <div className="space-y-2 text-sm">
-                            <div className="flex justify-between items-center"><p className="text-muted-foreground">Transcript:</p><Badge variant="secondary" className="font-medium">{(getValues("transcript") as File)?.name}</Badge></div>
-                             <div className="flex justify-between items-center"><p className="text-muted-foreground">CNIC Copy:</p><Badge variant="secondary" className="font-medium">{(getValues("cnicCopy") as File)?.name}</Badge></div>
-                        </div>
+                      </div>
+                    ))}
+                    <div className="mt-4 space-y-4 border-t pt-4">
+                      <p className="text-sm text-muted-foreground">I declare that all the information provided is correct. False information may lead to cancellation.</p>
+                      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                        {renderTextField({ name: "signatureName", label: "Full Name (as signature)", placeholder: "Ahmed Khan" })}
+                        {renderTextField({ name: "signatureDate", label: "Date", type: "date" })}
+                      </div>
+                      <FormField name="declarationAgreed" control={form.control} render={({ field }) => (
+                        <FormItem className="flex items-start space-x-3 space-y-0 rounded-md border p-4">
+                          <FormControl><Checkbox checked={field.value === true} onCheckedChange={field.onChange} /></FormControl>
+                          <div className="leading-none"><FormLabel>I agree to the declaration</FormLabel><FormMessage /></div>
+                        </FormItem>
+                      )} />
                     </div>
                   </div>
                 )}
@@ -260,25 +224,16 @@ export function ApplicationForm() {
 
             <div className="mt-8 flex justify-between pt-5">
               <Button type="button" onClick={prevStep} disabled={currentStep === 0}>
-                <ArrowLeft className="mr-2 h-4 w-4" /> Go Back
+                <ArrowLeft className="mr-2 h-4 w-4" /> Back
               </Button>
-              {currentStep < steps.length - 2 && (
+              {currentStep < steps.length - 1 && (
                 <Button type="button" onClick={nextStep}>
-                  Next Step <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-              )}
-              {currentStep === steps.length - 2 && (
-                <Button type="button" onClick={nextStep}>
-                  Review <ArrowRight className="ml-2 h-4 w-4" />
+                  Next <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               )}
               {currentStep === steps.length - 1 && (
                 <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? (
-                    <><Loader className="mr-2 h-4 w-4 animate-spin" /> Submitting...</>
-                  ) : (
-                    <>Submit Application <Check className="ml-2 h-4 w-4" /></>
-                  )}
+                  {isSubmitting ? <><Loader className="mr-2 h-4 w-4 animate-spin" /> Submitting...</> : <>Submit <Check className="ml-2 h-4 w-4" /></>}
                 </Button>
               )}
             </div>
