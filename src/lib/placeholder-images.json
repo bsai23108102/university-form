@@ -1,3 +1,16 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "hero-image",
+      "description": "A modern university campus building with a purple-tinted sky.",
+      "imageUrl": "https://images.unsplash.com/photo-1590579491624-f98f36d4c763?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw1fHx1bml2ZXJzaXR5JTIwY2FtcHVzfGVufDB8fHx8MTc3MTc3Mzc3MHww&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "university campus"
+    },
+    {
+      "id": "admin-dashboard-banner",
+      "description": "An abstract geometric pattern with shades of purple and lavender.",
+      "imageUrl": "https://images.unsplash.com/photo-1569415131538-587d156aac48?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHwxMHx8YWJzdHJhY3QlMjBwdXJwbGV8ZW58MHx8fHwxNzcxNzkwNjI0fDA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "abstract purple"
+    }
+  ]
 }

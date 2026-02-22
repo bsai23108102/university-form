@@ -10,9 +10,12 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        body: ['Inter', 'sans-serif'],
-        headline: ['Inter', 'sans-serif'],
+        body: ['Outfit', 'sans-serif'],
+        headline: ['Fraunces', 'serif'],
         code: ['monospace'],
+      },
+      boxShadow: {
+        'soft-purple': '0 4px 24px 0 hsl(var(--primary) / 0.1)',
       },
       colors: {
         background: 'hsl(var(--background))',
